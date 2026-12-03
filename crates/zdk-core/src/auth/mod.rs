@@ -29,7 +29,7 @@ use authorization_code::{BrowserOpener, LineReader, LoginFlow, UrlHook};
 use refresh::TokenRefresher;
 use token::{Credential, TokenSet};
 
-use crate::config::{AuthSettings, EnvOverrides, Settings};
+use crate::config::{AuthSettings, EnvOverrides, Settings, subdomain_url};
 use crate::error::AuthFailure;
 use crate::store::SharedStore;
 use crate::{Result, ZdkError};
@@ -466,7 +466,7 @@ fn base_url_for(settings: &Settings, subdomain: &str) -> Result<Url> {
     if subdomain.is_empty() {
         return settings.require_base_url().cloned();
     }
-    Ok(Url::parse(&format!("https://{subdomain}.zendesk.com"))?)
+    subdomain_url(subdomain)
 }
 
 /// Pick the provider for the active profile: `ZENDESK_ACCESS_TOKEN` → `ZENDESK_EMAIL`+`ZENDESK_API_TOKEN`
@@ -607,7 +607,7 @@ fn login_target(settings: &Settings, subdomain: Option<&str>) -> Result<(String,
     {
         base_url_for(settings, &sub)?
     } else {
-        Url::parse(&format!("https://{sub}.zendesk.com"))?
+        subdomain_url(&sub)?
     };
     Ok((sub, base))
 }
@@ -842,7 +842,7 @@ pub async fn logout(
             let base = if profile == settings.profile_name {
                 base_url_for(settings, &token.subdomain)
             } else {
-                Url::parse(&format!("https://{}.zendesk.com", token.subdomain)).map_err(Into::into)
+                subdomain_url(&token.subdomain)
             };
             let outcome = match (base, bearer_header(&token.access_token)) {
                 (Ok(base), Ok(bearer)) => revoke::revoke_current_at(&http, &base, &bearer)
@@ -1263,7 +1263,7 @@ mod tests {
             .await
             .unwrap_err();
         assert_eq!(err.error_code(), "AUTH_CLIENT_SECRET_REQUIRED");
-        assert!(store.list_profiles().unwrap().is_empty());
+        assert_eq!(store.list_profiles().unwrap().len(), 0);
     }
 
     #[test]
@@ -1288,6 +1288,21 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_login_or_stored_subdomain_cannot_name_another_host() {
+        let s = settings(&EnvOverrides::from_pairs([("ZENDESK_SUBDOMAIN", "test")]));
+        let err = login_target(&s, Some("evil.example/x?")).unwrap_err();
+        assert_eq!(err.exit_code(), 10);
+        // No configured subdomain or base URL: the credential's own subdomain picks the host.
+        let unset = settings(&EnvOverrides::default());
+        let err = base_url_for(&unset, "evil.example/x?").unwrap_err();
+        assert_eq!(err.exit_code(), 10);
+        assert_eq!(
+            base_url_for(&unset, "acme").unwrap().as_str(),
+            "https://acme.zendesk.com/"
+        );
+    }
+
     #[tokio::test]
     async fn logout_removes_profiles_and_reports() {
         let store: SharedStore = Arc::new(MemoryStore::new());
@@ -1295,7 +1310,7 @@ mod tests {
         let s = settings(&env);
         let r = logout(&s, &store, LogoutOptions::default()).await.unwrap();
         assert_eq!(r.not_found, vec!["default"]);
-        assert!(r.removed.is_empty());
+        assert_eq!(r.removed.len(), 0);
 
         login_api_token(
             &s,
@@ -1323,6 +1338,6 @@ mod tests {
         .unwrap();
         assert_eq!(r.removed, vec!["default", "other"]);
         assert!(r.revoked.is_empty() && r.revoke_errors.is_empty());
-        assert!(store.list_profiles().unwrap().is_empty());
+        assert_eq!(store.list_profiles().unwrap().len(), 0);
     }
 }

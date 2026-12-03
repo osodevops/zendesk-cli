@@ -25,6 +25,7 @@ use crate::{Result, ZdkError};
 pub use env::EnvOverrides;
 pub use settings::{
     AuthSettings, GlobalArgs, OutputSettings, RateLimitSettings, RetrySettings, Settings,
+    subdomain_url,
 };
 
 /// Application directory name under the platform config/state/cache roots.
@@ -899,8 +900,8 @@ scopes = ["tickets:read", "users:read", "auditlogs:read"]
         assert_eq!(p.subdomain.as_deref(), Some("acme"));
         assert_eq!(p.client_id.as_deref(), Some("zdk_local"));
         assert_eq!(p.grant_type, Some(GrantKind::ClientCredentials));
-        assert!(!p.scopes.is_empty());
-        assert!(cfg.unknown_keys().is_empty());
+        assert_ne!(p.scopes.len(), 0);
+        assert_eq!(cfg.unknown_keys().len(), 0);
     }
 
     #[test]

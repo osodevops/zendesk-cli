@@ -212,13 +212,7 @@ impl Settings {
         let base_url = match (&cli.base_url, &env.base_url) {
             (Some(raw), _) => Some(parse_base_url(raw, "--base-url")?),
             (None, Some(raw)) => Some(parse_base_url(raw, "ZENDESK_BASE_URL")?),
-            (None, None) => match &subdomain {
-                Some(sub) => Some(parse_base_url(
-                    &format!("https://{sub}.zendesk.com"),
-                    "subdomain",
-                )?),
-                None => None,
-            },
+            (None, None) => subdomain.as_deref().map(subdomain_url).transpose()?,
         };
 
         let output_format = OutputFormat::detect(
@@ -360,6 +354,32 @@ fn profile_grant(file: &ConfigFile, profile_name: &str) -> GrantKind {
         .get(profile_name)
         .and_then(|p| p.grant_type)
         .unwrap_or(file.auth.method)
+}
+
+/// `https://{subdomain}.zendesk.com`. Only a single DNS label is accepted: anything else
+/// (`evil.example/x?`, `acme.zendesk.com`) would put another host in the URL that gets the token.
+pub fn subdomain_url(subdomain: &str) -> Result<Url> {
+    let valid = (1..=63).contains(&subdomain.len())
+        && !subdomain.starts_with('-')
+        && !subdomain.ends_with('-')
+        && subdomain
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let not_a_subdomain = || {
+        ZdkError::Config(format!(
+            "subdomain '{subdomain}' is not a Zendesk subdomain: use just the 'acme' of acme.zendesk.com (letters, digits and inner hyphens), or --base-url for another host"
+        ))
+    };
+    if !valid {
+        return Err(not_a_subdomain());
+    }
+    let url = parse_base_url(&format!("https://{subdomain}.zendesk.com"), "subdomain")?;
+    // Defence in depth: whatever the label check allowed, the token only goes to this host.
+    let expected = format!("{}.zendesk.com", subdomain.to_ascii_lowercase());
+    if url.host_str() != Some(expected.as_str()) || url.port().is_some() {
+        return Err(not_a_subdomain());
+    }
+    Ok(url)
 }
 
 fn parse_base_url(raw: &str, source: &str) -> Result<Url> {
@@ -632,6 +652,45 @@ subdomain = "other"
             assert_eq!(err.exit_code(), 10, "{k}");
             assert!(err.to_string().contains(k), "{k}: {err}");
         }
+    }
+
+    #[test]
+    fn subdomain_must_be_a_single_dns_label() {
+        let longest = "a".repeat(63);
+        for ok in ["acme", "a", "my-co", "ACME1", "12345", longest.as_str()] {
+            assert_eq!(
+                subdomain_url(ok).unwrap().as_str(),
+                format!("https://{}.zendesk.com/", ok.to_ascii_lowercase())
+            );
+        }
+        let too_long = "a".repeat(64);
+        for bad in [
+            "",
+            "-acme",
+            "acme-",
+            "acme.zendesk.com",
+            "https://acme.zendesk.com",
+            "evil.example/x?",
+            "evil.example#",
+            "user@evil.example",
+            "a b",
+            "acme_1",
+            "café",
+            too_long.as_str(),
+        ] {
+            let err = subdomain_url(bad).unwrap_err();
+            assert_eq!(err.exit_code(), 10, "{bad}");
+        }
+        // Resolution refuses it too, so no request is ever built for the other host.
+        let env = EnvOverrides::from_pairs([("ZENDESK_SUBDOMAIN", "evil.example/x?")]);
+        let err = Settings::resolve(
+            &GlobalArgs::default(),
+            &env,
+            &ConfigFile::default(),
+            &paths(),
+        )
+        .unwrap_err();
+        assert!(err.to_string().contains("evil.example/x?"), "{err}");
     }
 
     #[test]

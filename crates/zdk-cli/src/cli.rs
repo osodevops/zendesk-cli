@@ -316,7 +316,8 @@ pub enum Commands {
 }
 
 impl Commands {
-    /// Commands that must still run when the config file is unparsable (so it can be fixed).
+    /// Commands that must still run when the config file is unparsable or does not resolve
+    /// (so it can be fixed).
     #[must_use]
     pub fn tolerates_broken_config(&self) -> bool {
         use crate::cmd::config::ConfigCommand;
@@ -327,6 +328,7 @@ impl Commands {
                     | ConfigCommand::Edit
                     | ConfigCommand::Validate
                     | ConfigCommand::Path
+                    | ConfigCommand::Set { .. }
             ),
             Self::Completions { .. } | Self::Man { .. } | Self::Version => true,
             Self::Auth(_)

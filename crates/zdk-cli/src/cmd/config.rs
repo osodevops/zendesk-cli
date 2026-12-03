@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use toml_edit::{DocumentMut, Item};
 use zdk_core::auth::GrantKind;
 use zdk_core::config::{
-    ConfigFile, DEFAULT_PROFILE, ProfileConfig, Starter, profiles, starter_toml,
+    ConfigFile, DEFAULT_PROFILE, ProfileConfig, Starter, profiles, starter_toml, subdomain_url,
 };
 use zdk_core::output::{self, OutputFormat, write_stdout, write_stdout_line};
 use zdk_core::util::fs::atomic_write_0600;
@@ -310,7 +310,11 @@ fn run_init(args: &InitArgs, ctx: &AppContext) -> Result<()> {
         "subdomain",
         args.subdomain.as_ref(),
         "Zendesk subdomain (the 'acme' in acme.zendesk.com)",
-    )?;
+    )?
+    .trim()
+    .to_string();
+    // Refuse it now rather than write a file that every later command rejects.
+    subdomain_url(&subdomain)?;
     let grant_type = match args.grant_type {
         Some(g) => g.into_kind(),
         None if interactive => {
