@@ -23,13 +23,13 @@ clap_complete = "4.6"
 clap_mangen = "0.3"
 
 # async + http
-tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "io-std", "fs", "process"] }
+tokio = { version = "1.54", features = ["rt-multi-thread", "macros", "sync", "time", "signal", "io-std", "fs", "process"] }
 tokio-util = { version = "0.7", features = ["rt"] }
 # ring provider everywhere: one TLS code path on all 7 targets (aws-lc-rs needs cmake/NASM on cross targets)
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "json", "gzip", "stream", "multipart", "http2", "charset", "system-proxy"] }
-rustls = { version = "0.23.45", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 http = "1"
-url = "2.5"
+url = "2.5.9"
 bytes = "1"
 futures-util = "0.3"
 async-trait = "0.1"
