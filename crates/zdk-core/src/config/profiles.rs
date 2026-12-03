@@ -139,6 +139,7 @@ pub fn set_value_typed(doc: &mut DocumentMut, key: &str, raw: &str) -> Result<Va
     let mut attempt = doc.clone();
     set_value(&mut attempt, key, typed.clone())?;
     if ConfigFile::from_toml(&attempt.to_string()).is_ok() {
+        check_value(key, &typed)?;
         *doc = attempt;
         return Ok(typed);
     }
@@ -147,10 +148,24 @@ pub fn set_value_typed(doc: &mut DocumentMut, key: &str, raw: &str) -> Result<Va
     set_value(&mut attempt, key, as_string.clone())?;
     match ConfigFile::from_toml(&attempt.to_string()) {
         Ok(_) => {
+            check_value(key, &as_string)?;
             *doc = attempt;
             Ok(as_string)
         }
         Err(e) => Err(ZdkError::Config(format!("cannot set {key} = {raw:?}: {e}"))),
+    }
+}
+
+/// Refuse a value the schema accepts but that can never be used, before it is written:
+/// a `profiles.<name>.subdomain` that is not a single DNS label.
+fn check_value(key: &str, value: &Value) -> Result<()> {
+    match (split_key(key).as_slice(), value) {
+        ([section, _, field], Value::String(s))
+            if section == "profiles" && field == "subdomain" =>
+        {
+            super::subdomain_url(s.value().trim()).map(drop)
+        }
+        _ => Ok(()),
     }
 }
 
@@ -159,7 +174,9 @@ pub fn add_profile(doc: &mut DocumentMut, name: &str, profile: &ProfileConfig) -
     validate_profile_name(name)?;
     let mut table = Table::new();
     if let Some(v) = &profile.subdomain {
-        table.insert("subdomain", toml_edit::value(v.as_str()));
+        let v = v.trim();
+        super::subdomain_url(v)?;
+        table.insert("subdomain", toml_edit::value(v));
     }
     if let Some(v) = &profile.client_id {
         table.insert("client_id", toml_edit::value(v.as_str()));
@@ -355,10 +372,9 @@ pub fn validate(cfg: &ConfigFile) -> Vec<String> {
         let grant = p.grant_type.unwrap_or(cfg.auth.method);
         match &p.subdomain {
             None => warnings.push(format!("profiles.{name}.subdomain is missing")),
-            Some(s)
-                if !s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') || s.is_empty() =>
-            {
-                warnings.push(format!("profiles.{name}.subdomain = \"{s}\" should be just the subdomain (e.g. \"acme\"), not a URL"));
+            // Trimmed like `Settings::resolve`, so this warns exactly when resolution fails.
+            Some(s) if super::subdomain_url(s.trim()).is_err() => {
+                warnings.push(format!("profiles.{name}.subdomain = \"{s}\" should be just the subdomain, like \"acme\" for acme.zendesk.com"));
             }
             Some(_) => {}
         }
@@ -454,6 +470,50 @@ scopes = ["tickets:read"]
         let out = doc.to_string();
         assert!(out.contains("[profiles.sandbox]"), "{out}");
         assert!(!out.contains("[profiles]\n"), "{out}");
+    }
+
+    #[test]
+    fn a_subdomain_that_is_not_a_single_label_is_never_written() {
+        let mut doc = parse_document(COMMENTED).unwrap();
+        let before = doc.to_string();
+        for bad in [
+            "evil.example/x?",
+            "acme.zendesk.com",
+            "\"evil.example#\"",
+            "-x",
+        ] {
+            let err = set_value_typed(&mut doc, "profiles.prod.subdomain", bad).unwrap_err();
+            assert_eq!(err.exit_code(), 10, "{bad}");
+            let profile = ProfileConfig {
+                subdomain: Some(bad.into()),
+                ..ProfileConfig::default()
+            };
+            assert_eq!(
+                add_profile(&mut doc, "new", &profile)
+                    .unwrap_err()
+                    .exit_code(),
+                10,
+                "{bad}"
+            );
+        }
+        assert_eq!(doc.to_string(), before, "nothing was written");
+
+        // A numeric label is still stored as a string; other keys are not label-checked.
+        set_value_typed(&mut doc, "profiles.prod.subdomain", "12345").unwrap();
+        assert_eq!(
+            get_value(&doc, "profiles.prod.subdomain").unwrap().as_str(),
+            Some("12345")
+        );
+        set_value_typed(&mut doc, "profiles.prod.client_id", "a.b/c?").unwrap();
+        let profile = ProfileConfig {
+            subdomain: Some(" acme ".into()),
+            ..ProfileConfig::default()
+        };
+        add_profile(&mut doc, "new", &profile).unwrap();
+        assert_eq!(
+            get_value(&doc, "profiles.new.subdomain").unwrap().as_str(),
+            Some("acme")
+        );
     }
 
     #[test]

@@ -13,6 +13,7 @@ the GitHub Release body, so every release PR must add one. Unreleased work goes 
 
 ### Security
 
+- Refuse a subdomain that is not a single DNS label, whether it comes from `--subdomain`, `ZENDESK_SUBDOMAIN`, a profile or a stored credential, with `CONFIG` (exit 10) before any request is built. A value such as `evil.example/x?` used to send the token to that host. `config init`, `config profiles add` and `config set profiles.<name>.subdomain` refuse such a value instead of writing it, and `config set` now runs, like `config edit` and `config validate`, when the config file does not resolve, so a bad subdomain already in the file can be fixed with it.
 - Upgrade rustls to 0.23.46 (RUSTSEC-2026-0346, -0347, -0348, -0349), rustls-webpki to 0.103.17 (RUSTSEC-2026-0382), webpki-roots / webpki-root-certs to 1.0.10+ (RUSTSEC-2026-0381, -0383), url to 2.5.9 (RUSTSEC-2026-0592), ctutils to 0.4.8 (RUSTSEC-2026-0385), and tokio to 1.54 and rustix to 1.1.6 (unsound advisories RUSTSEC-2026-0386, -0486). The manifest floors for rustls, url and tokio now require the fixed releases.
 - Unmaintained-crate advisories with no fixed release (chrono, humantime, unsafe-libyaml via serde_yaml_ng, and keyring's zbus 5 chain on Linux) are ignored by id with a reason in `deny.toml` and `.cargo/audit.toml`, tracked for replacement in #28.
 

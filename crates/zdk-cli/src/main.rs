@@ -105,7 +105,7 @@ async fn run(
     let paths = Paths::resolve(&env, globals.config.as_deref()).map_err(|e| (e, None))?;
     let config = match ConfigFile::load(&paths.config_file) {
         Ok(c) => c,
-        // `config init/edit/validate/path` must still run so a broken file can be fixed.
+        // `config init/edit/validate/path/set` must still run so a broken file can be fixed.
         Err(e) if command.tolerates_broken_config() => {
             tracing::debug!("ignoring unreadable config: {e}");
             ConfigFile::default()
@@ -118,7 +118,16 @@ async fn run(
             paths.config_file.display()
         ));
     }
-    let settings = Settings::resolve(&globals, &env, &config, &paths).map_err(|e| (e, None))?;
+    let settings = match Settings::resolve(&globals, &env, &config, &paths) {
+        Ok(s) => s,
+        // Same for a file that parses but does not resolve, such as a bad subdomain.
+        Err(e) if command.tolerates_broken_config() => {
+            tracing::debug!("ignoring unresolvable config: {e}");
+            Settings::resolve(&globals, &env, &ConfigFile::default(), &paths)
+                .map_err(|e| (e, None))?
+        }
+        Err(e) => return Err((e, None)),
+    };
     let format = settings.output.format;
     let ctx = AppContext::new(settings, globals, env, cancel, stdin_is_tty);
     cmd::dispatch(command, &ctx)

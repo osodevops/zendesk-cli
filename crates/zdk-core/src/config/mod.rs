@@ -25,6 +25,7 @@ use crate::{Result, ZdkError};
 pub use env::EnvOverrides;
 pub use settings::{
     AuthSettings, GlobalArgs, OutputSettings, RateLimitSettings, RetrySettings, Settings,
+    subdomain_url,
 };
 
 /// Application directory name under the platform config/state/cache roots.

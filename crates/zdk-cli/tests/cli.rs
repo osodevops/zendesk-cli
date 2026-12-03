@@ -2,7 +2,7 @@
 
 mod common;
 
-use common::{Harness, json};
+use common::{Harness, json, stderr_error};
 use predicates::prelude::*;
 
 #[test]
@@ -720,6 +720,112 @@ fn bad_environment_values_are_config_errors() {
             .is_some_and(|m| m.contains("ZENDESK_PAGE_SIZE")),
         "{err}"
     );
+}
+
+#[test]
+fn a_subdomain_that_is_not_a_single_label_is_refused_before_any_request() {
+    let h = Harness::new();
+    // Each would otherwise send the token to a host other than <subdomain>.zendesk.com.
+    for bad in ["evil.example/x?", "evil.example#", "acme.zendesk.com"] {
+        let out = h
+            .zdk()
+            .env("ZENDESK_SUBDOMAIN", bad)
+            .env("ZENDESK_ACCESS_TOKEN", "test-token")
+            .args(["tickets", "get", "1", "--dry-run", "-o", "json"])
+            .assert()
+            .code(10)
+            .get_output()
+            .clone();
+        assert!(out.stdout.is_empty(), "{bad}");
+        assert_eq!(
+            stderr_error(&out.stderr)["error"]["code"],
+            "CONFIG",
+            "{bad}"
+        );
+    }
+
+    // The commands that write a subdomain refuse a bad one instead of saving it.
+    let refused = |args: &[&str]| {
+        let out = h
+            .zdk()
+            .args(args)
+            .args(["-o", "json"])
+            .assert()
+            .code(10)
+            .get_output()
+            .clone();
+        assert_eq!(
+            stderr_error(&out.stderr)["error"]["code"],
+            "CONFIG",
+            "{args:?}"
+        );
+    };
+    refused(&[
+        "config",
+        "init",
+        "--non-interactive",
+        "--subdomain",
+        "acme.zendesk.com",
+        "--client-id",
+        "zdk",
+    ]);
+    assert!(!h.config_path().exists(), "init wrote nothing");
+    let good = "[profiles.default]\nsubdomain = \"acme\"\n";
+    h.write_config(good);
+    refused(&[
+        "config",
+        "profiles",
+        "add",
+        "evil",
+        "--subdomain",
+        "evil.example/x?",
+        "--client-id",
+        "zdk",
+    ]);
+    refused(&[
+        "config",
+        "set",
+        "profiles.default.subdomain",
+        "evil.example#",
+    ]);
+    assert_eq!(h.read_config(), good, "the file is unchanged");
+
+    // A bad subdomain in the file leaves `config validate` and `config set` able to fix it.
+    h.write_config("[profiles.default]\nsubdomain = \"acme.zendesk.com\"\n");
+    let zdk = || {
+        let mut cmd = h.zdk();
+        cmd.env_remove("ZENDESK_SUBDOMAIN")
+            .env("ZENDESK_ACCESS_TOKEN", "test-token");
+        cmd
+    };
+    zdk()
+        .args(["tickets", "get", "1", "--dry-run", "-o", "json"])
+        .assert()
+        .code(10);
+    zdk()
+        .args(["config", "validate", "-o", "json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("profiles.default.subdomain"));
+    zdk()
+        .args(["config", "set", "profiles.default.subdomain", "acme"])
+        .assert()
+        .success();
+    zdk()
+        .args(["tickets", "get", "1", "--dry-run", "-o", "json"])
+        .assert()
+        .success()
+        .stdout(predicate::str::contains(
+            "https://acme.zendesk.com/api/v2/tickets/1",
+        ));
+
+    // `config set` still refuses a file that is not TOML, and leaves it as it was.
+    h.write_config("[default\n");
+    zdk()
+        .args(["config", "set", "profiles.default.subdomain", "acme"])
+        .assert()
+        .code(10);
+    assert_eq!(h.read_config(), "[default\n");
 }
 
 #[test]
