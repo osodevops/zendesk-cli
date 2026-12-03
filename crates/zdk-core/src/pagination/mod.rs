@@ -228,7 +228,7 @@ pub fn spec_hash(spec: &RequestSpec) -> String {
         hasher.update(b"=");
         hasher.update(v.as_bytes());
     }
-    format!("{:x}", hasher.finalize())
+    crate::util::hash::to_hex(&hasher.finalize())
 }
 
 /// Written after every page of a `--checkpoint` walk.
@@ -605,6 +605,11 @@ mod tests {
             spec_hash(&RequestSpec::delete("/api/v2/tickets"))
         );
         assert_eq!(spec_hash(&a).len(), 64);
+        // Pinned: a checkpoint written by an earlier release must still resume.
+        assert_eq!(
+            spec_hash(&a),
+            "25bf14e98604b71559c80e7eeda59b523f9e05dfae4ebb1fd0c700fce378d50e"
+        );
     }
 
     #[test]
