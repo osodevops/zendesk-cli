@@ -11,6 +11,11 @@ the GitHub Release body, so every release PR must add one. Unreleased work goes 
 
 ## [Unreleased]
 
+### Security
+
+- Upgrade rustls to 0.23.46 (RUSTSEC-2026-0346, -0347, -0348, -0349), rustls-webpki to 0.103.17 (RUSTSEC-2026-0382), webpki-roots / webpki-root-certs to 1.0.10+ (RUSTSEC-2026-0381, -0383), url to 2.5.9 (RUSTSEC-2026-0592), ctutils to 0.4.8 (RUSTSEC-2026-0385), and tokio to 1.54 and rustix to 1.1.6 (unsound advisories RUSTSEC-2026-0386, -0486). The manifest floors for rustls, url and tokio now require the fixed releases.
+- Unmaintained-crate advisories with no fixed release (chrono, humantime, unsafe-libyaml via serde_yaml_ng, and keyring's zbus 5 chain on Linux) are ignored by id with a reason in `deny.toml` and `.cargo/audit.toml`, tracked for replacement in #28.
+
 ## [0.1.2] - 2026-10-06
 
 ### Fixed
