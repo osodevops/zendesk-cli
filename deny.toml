@@ -8,7 +8,21 @@ all-features = true
 [advisories]
 yanked = "deny"
 # RUSTSEC ids only, each with a comment stating why and when it will be removed.
-ignore = []
+# Keep this list identical to .cargo/audit.toml. Only informational "unmaintained" advisories
+# without a patched version belong here; a vulnerability with a fix is fixed, never ignored.
+# Tracking issue: https://github.com/osodevops/zendesk-cli/issues/28 (review by 2027-03-31).
+ignore = [
+  # chrono: direct dependency. Remove when the jiff migration lands.
+  { id = "RUSTSEC-2026-0543", reason = "chrono unmaintained; jiff migration tracked in #28" },
+  # humantime: one parse_duration call in util/time.rs. Removed with the jiff migration.
+  { id = "RUSTSEC-2026-0542", reason = "humantime unmaintained; replaced with jiff in #28" },
+  # unsafe-libyaml via serde_yaml_ng (YAML output, xtask spec walker). Remove with the YAML crate swap.
+  { id = "RUSTSEC-2024-0449", reason = "unsafe-libyaml unmaintained via serde_yaml_ng; swap tracked in #28" },
+  # zbus 5 chain via keyring 4.2 -> zbus-secret-service-keyring-store (Linux). No upgrade exists yet.
+  { id = "RUSTSEC-2026-0370", reason = "zvariant unmaintained via keyring's zbus 5; upstream, tracked in #28" },
+  { id = "RUSTSEC-2026-0371", reason = "zbus_names unmaintained via keyring's zbus 5; upstream, tracked in #28" },
+  { id = "RUSTSEC-2026-0372", reason = "zvariant_derive unmaintained via keyring's zbus 5; upstream, tracked in #28" },
+]
 
 [licenses]
 allow = [
@@ -38,6 +52,8 @@ license-files = [{ path = "LICENSE", hash = 0xbd0eed23 }]
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
+# Workspace members are path dependencies without a version until crates.io publishing.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

@@ -176,7 +176,7 @@ zdk auth logout --no-revoke             # remove the local credential; without t
 
 | Preset | Scopes |
 |---|---|
-| `agent` | `tickets:read`, `tickets:write`, `users:read`, `organizations:read`, `hc:read` |
+| `agent` | `read`, `tickets:read`, `tickets:write`, `users:read`, `organizations:read`, `hc:read` |
 | `admin` | `agent` plus `triggers:write`, `automations:write`, `macros:write`, `webhooks:write` |
 | `readonly` | every granular `*:read` scope (25 of them; never the legacy blanket `read`) |
 | `exporter` | `tickets:read`, `users:read`, `organizations:read`, `auditlogs:read` |
@@ -202,6 +202,8 @@ The store is chosen by `--credential-store`, `ZENDESK_CREDENTIAL_STORE` or `[aut
 The encrypted file is `credentials.enc` next to `config.toml`, XChaCha20-Poly1305, mode `0600`. Its key comes from `ZENDESK_CREDENTIALS_PASSPHRASE` (stretched with Argon2id, 64 MiB / 3 passes / 1 lane) when that variable is set, otherwise from a machine key file `credentials.key` (32 random bytes, `0600`) created beside it on first use. **Headless hosts** therefore either export `ZENDESK_CREDENTIALS_PASSPHRASE` in the job environment, or keep `credentials.key` alongside `credentials.enc` on the host that logged in. A file written in one mode refuses to open in the other and says which it needs.
 
 Access tokens are refreshed pre-emptively once 80 % of their lifetime has elapsed (`[auth].refresh_at_percent`); Zendesk rotates refresh tokens, so the new pair is persisted before it is used and the old refresh token is never retried. If the new pair cannot be saved the running command completes and then exits 10 with `run zdk auth login`.
+
+Concurrent commands coordinate OAuth refreshes with an OS file lock and reread the stored credentials after acquiring it. A command with a stale token reuses another command's saved rotation instead of redeeming the old refresh token. Automatic refresh and `auth refresh` share this protection. Lock waits are bounded to 60 seconds and process exit releases the lock. Keyring locks are per profile under the state directory; encrypted-file refreshes share one lock beside the credential file. Lock files contain no credentials and must not be removed while commands are running. Genuine revocation or refresh-token expiry still requires login.
 
 ## Agent Workflow Patterns
 

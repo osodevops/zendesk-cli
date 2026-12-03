@@ -1,0 +1,14 @@
+# cargo audit configuration (CI: cargo audit --deny warnings).
+# Keep this list identical to [advisories] ignore in deny.toml, which carries the reason for each id.
+# Only informational "unmaintained" advisories without a patched version belong here.
+# Tracking issue: https://github.com/osodevops/zendesk-cli/issues/28 (review by 2027-03-31).
+
+[advisories]
+ignore = [
+  "RUSTSEC-2026-0543", # chrono unmaintained (direct; jiff migration)
+  "RUSTSEC-2026-0542", # humantime unmaintained (direct; jiff migration)
+  "RUSTSEC-2024-0449", # unsafe-libyaml unmaintained (via serde_yaml_ng)
+  "RUSTSEC-2026-0370", # zvariant unmaintained (via keyring -> zbus 5, Linux)
+  "RUSTSEC-2026-0371", # zbus_names unmaintained (via keyring -> zbus 5, Linux)
+  "RUSTSEC-2026-0372", # zvariant_derive unmaintained (via keyring -> zbus 5, Linux)
+]
