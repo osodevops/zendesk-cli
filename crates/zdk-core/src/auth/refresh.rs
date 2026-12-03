@@ -249,13 +249,14 @@ pub(super) fn lock_path(
     store: &SharedStore,
 ) -> Option<PathBuf> {
     use crate::store::StoreKind;
-    use sha2::{Digest, Sha256};
+    use crate::util::hash::sha256_hex;
     match store.kind() {
         // The encrypted file contains every profile: serialize its refresh writes together.
         StoreKind::File => Some(settings.paths.config_dir.join("oauth-refresh.lock")),
+        // The name must not change between releases, or two versions would lock different files.
         StoreKind::Keyring => Some(settings.paths.state_dir.join("auth-locks").join(format!(
-            "{:x}.lock",
-            Sha256::digest(settings.profile_name.as_bytes())
+            "{}.lock",
+            sha256_hex(settings.profile_name.as_bytes())
         ))),
         StoreKind::Env | StoreKind::Memory => None,
     }
